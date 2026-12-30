@@ -278,6 +278,7 @@
   .status.warn { background: rgba(245,165,36,.18); border-color: rgba(245,165,36,.6); }
   .status.warn::before { content: "⚠️"; }
 
+  .publicbanner { background: var(--warn); color: #1a1200; font-weight: 600; text-align: center; padding: 8px 16px; }
   body:not(.public) .publiconly { display: none; }
 
   /* audit timeline */
@@ -296,6 +297,9 @@
 </style>
   </head>
   <body>
+    <div class="publicbanner publiconly" role="note">
+      Public demo: model replies are simulated. Veil's redaction and guards are real. Don't paste real personal data.
+    </div>
     <header class="topbar">
       <div class="brand"><span class="logo">◆</span><h1>Veil</h1></div>
       <span class="muted tagline">Protects the whole round trip · model: <b id="provider">…</b></span>
@@ -317,7 +321,7 @@
         <li class="arrow">→</li>
         <li class="step veil"><span class="ico">🛡️</span>Veil<small>redact · guard</small></li>
         <li class="arrow">→</li>
-        <li class="step model"><span class="ico">✨</span>Gemini<small id="flowModel">tokens only</small></li>
+        <li class="step model"><span class="ico">✨</span><span id="flowName">Gemini</span><small id="flowModel">tokens only</small></li>
         <li class="arrow">→</li>
         <li class="step veil"><span class="ico">🛡️</span>Veil<small>check · restore</small></li>
         <li class="arrow">→</li>
@@ -679,7 +683,10 @@
           "</table>";
       }
 
-      if (PUBLIC) $("sidLabel").textContent = "encrypted token";
+      if (PUBLIC) {
+        $("sidLabel").textContent = "encrypted token";
+        $("flowName").textContent = "Simulated model";
+      }
       $("toggle").onclick = () => setGateway(!gateway);
       $("toggle").onkeydown = (e) => {
         if (e.key === " " || e.key === "Enter") {
