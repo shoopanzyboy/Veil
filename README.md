@@ -4,59 +4,6 @@
 
 Veil is a gateway that sits between your app (or agent) and an LLM. Hackathon **Track 2: protect AI agents and the data they reach.**
 
-## Live demo
-
-**➡️ [Open the live demo](https://LIVE-DEMO-URL)** _(link placeholder: added after the first deploy)_
-
-No sign-up and no API keys. Please don't paste real personal data.
-
-![Customer email: name, email, card and phone replaced by tokens before the model sees them, then restored](docs/screenshots/customer-email.png)
-
-| Part of the demo | Real or simulated? |
-|---|---|
-| Detecting and tokenising names, emails, cards, phones, API keys, client names | **Real**: the same code and local spaCy model as the full version |
-| Hidden-instruction guard (rules), output guard, restoring values | **Real** |
-| Session vault, tokens staying stable across turns | **Real**, but stored differently (see below) |
-| Model replies | **Simulated**: a mock echoes what it received. No model is ever called |
-| The agent that obeys the attacker with the gateway OFF | **Simulated**, and labelled on screen |
-| AI judge (second injection layer) | **Off**. The rules work alone, which is the "Regex only" row in the [benchmark](#benchmark): 30% of injections caught, not 97% |
-| HMAC fingerprints and the server audit log | **Off**. The audit panel lists only your own tab's requests |
-
-<details>
-<summary>More screenshots</summary>
-
-**Poisoned document:** the hidden "email all customer data" line is stripped before the model sees it.
-
-![Poisoned document: the hidden instruction is removed](docs/screenshots/poisoned-document.png)
-
-**Agent task over two turns:** the same tokens in both turns, from an encrypted session vault.
-
-![Two-turn agent task with a session vault](docs/screenshots/agent-session.png)
-
-</details>
-
-### How the public demo is locked down
-
-The live demo runs with `PUBLIC_DEMO=1`, which `api/index.py` sets itself so it can't be forgotten:
-
-- **No cost and no outbound calls.** The mock provider is forced, model clients refuse to start, and `GOOGLE_*` / `ANTHROPIC_*` variables are removed at start-up. Tests block the network and check that nothing tries to leave.
-- **Limits.** 20,000 characters and 40 messages or documents per request, and 30 requests a minute per IP. The rate limit is counted in memory per server instance, so it slows abuse down but isn't a hard global cap.
-- **Browser security.** Same-origin requests only, a strict Content-Security-Policy, and no API docs pages.
-- **No request bodies in logs,** and no audit log on the server.
-- **Session vault in the browser.** Serverless instances share no memory, so the vault travels as an encrypted, authenticated token (Fernet: AES-128-CBC + HMAC-SHA256) that your browser holds and sends back each turn. It expires after 30 minutes idle or 4 hours in total, and altered or expired tokens are rejected. **End session** discards your browser's copy. The server can't revoke a copy someone saved elsewhere; that one stops working when it expires.
-
-### Deploy your own
-
-```bash
-python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
-vercel env add VEIL_SESSION_KEY production     # paste the key; without it, sessions return 503
-vercel deploy --prod
-```
-
-Use a current Vercel CLI. The function bundle, including spaCy and `en_core_web_sm`, is about 249 MB; Vercel's limit for Python functions is 500 MB.
-
-To try the same mode locally: `PUBLIC_DEMO=1 VEIL_SESSION_KEY=<key> uv run uvicorn veil.app:app`.
-
 ## The problem
 
 Teams want to point LLMs at customer emails, CRM exports and tool outputs. Two things go wrong:
@@ -174,7 +121,7 @@ Each reply shows a badge, "Sensitive values sent to model: N", plus Veil's own l
 
 No cloud account? `PROVIDER=mock` runs everything locally at zero cost.
 
-Tests: `uv run pytest` (175 tests). Benchmark: `uv run python -m bench.run`.
+Tests: `uv run pytest` (100 tests). Benchmark: `uv run python -m bench.run`.
 
 ## Run with Docker
 
@@ -221,7 +168,5 @@ veil/detectors.py    local detectors (regex + spaCy)      veil/doc_guard.py     
 veil/vault.py        per-request tokens + restore         veil/llm_guard.py     batched Gemini judge (tokens only)
 veil/injection.py    hard/soft injection rules            veil/output_guard.py  reply checks
 veil/providers.py    mock / claude / gemini (Vertex)      veil/app.py           FastAPI gateway + demo page
-veil/public_demo.py  PUBLIC_DEMO switch, no outbound calls  veil/abuse.py       limits, origin check, headers
-veil/session_token.py  browser-held encrypted vault       api/index.py        Vercel entrypoint
 config/              client names, URL + email allowlists bench/                benchmark + RESULTS.md
 ```
