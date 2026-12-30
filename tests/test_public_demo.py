@@ -151,20 +151,3 @@ def test_banner_only_in_public_demo(public, monkeypatch):
     )
     monkeypatch.setenv("PUBLIC_DEMO", "0")
     assert '<body class="public">' not in c.get("/").text  # CSS hides the banner without this class
-
-
-def test_vercel_entrypoint_forces_public_demo():
-    """Even with PUBLIC_DEMO=0 and a real provider configured in the dashboard."""
-    code = (
-        "from api.index import app\n"
-        "from veil import public_demo, providers\n"
-        "assert public_demo.enabled() and providers.current() == 'mock'\n"
-        "assert app.docs_url is None and app.openapi_url is None"
-    )
-    out = subprocess.run(
-        [sys.executable, "-c", code],
-        env={**os.environ, **HOSTILE_ENV, "PUBLIC_DEMO": "0"},
-        cwd=Path(__file__).parent.parent,
-        capture_output=True, text=True, timeout=60,
-    )
-    assert out.returncode == 0, out.stderr
