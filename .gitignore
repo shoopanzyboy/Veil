@@ -5,5 +5,3 @@ logs/
 .pytest_cache/
 .playwright-mcp/
 bench/.cache.json
-.DS_Store
-.vercel/
