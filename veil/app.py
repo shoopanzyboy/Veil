@@ -23,7 +23,7 @@ if not public_demo.enabled():  # the public demo never reads a local .env
     load_dotenv()
 public_demo.scrub_env()  # no-op unless PUBLIC_DEMO (which .env itself may have set)
 
-from veil import abuse, output_guard, providers, session_token
+from veil import abuse, output_guard, providers
 from veil.detectors import detect
 from veil.doc_guard import guard_documents
 from veil.detectors import _nlp
@@ -58,7 +58,6 @@ class ChatRequest(BaseModel):
     documents: list[str] = []
     gateway: bool = True  # False only honoured with VEIL_DEMO=1 or PUBLIC_DEMO=1
     session_id: str | None = None  # optional: reuse a session vault (POST /v1/session)
-    session_token: str | None = None  # PUBLIC_DEMO only: the encrypted vault, held by the browser
 
 
 class Redaction(BaseModel):
@@ -76,7 +75,6 @@ class ChatResponse(BaseModel):
     sensitive_sent: int = 0  # values our detectors recognise in what the model received
     guard_ms: int = 0  # time spent in Veil's guards (excludes the model call)
     session_id: str | None = None
-    session_token: str | None = None  # PUBLIC_DEMO: replaces the token that was sent
     vault_size: int | None = None  # entries in the session vault
     expires_in: int | None = None  # seconds until the session expires
 
@@ -132,19 +130,10 @@ def recent_audit(limit: int = 10) -> list[dict]:
 
 
 UNKNOWN_SESSION = "Unknown or expired session"
-BAD_TOKEN = "Invalid or expired session token. Start a new session."
-VAULT_FULL = "Session vault is full; end the session and start a new one"
-NO_SESSIONS = "Sessions are not configured on this server"
 
 
 @app.post("/v1/session", status_code=201)
 def create_session() -> dict:
-    if public_demo.enabled():
-        try:
-            token, expires_in = session_token.seal(session_token.new())
-        except session_token.NotConfigured:
-            raise HTTPException(status_code=503, detail=NO_SESSIONS) from None
-        return {"session_token": token, "expires_in": expires_in, "max_entries": session_token.MAX_ENTRIES}
     try:
         s = STORE.create()
     except SessionLimit:
@@ -179,10 +168,6 @@ def chat(req: ChatRequest) -> ChatResponse:
         raise HTTPException(status_code=403, detail="Gateway bypass is only allowed with VEIL_DEMO=1")
     if problem := abuse.input_problem([m.content for m in req.messages] + req.documents):
         raise HTTPException(status_code=413, detail=problem)
-    if public_demo.enabled() and req.session_id is not None:
-        raise HTTPException(status_code=400, detail="The public demo uses session_token, not session_id")
-    if req.session_token is not None:
-        return _token_chat(req)
     if req.session_id is None:
         return _chat(req, Vault(), {})
     sess = STORE.get(req.session_id)
@@ -194,26 +179,8 @@ def chat(req: ChatRequest) -> ChatResponse:
             resp = _chat(req, sess.vault, {"session": session_ref(sess.id)})
         except VaultFull:
             audit({"session": session_ref(sess.id), "gateway": req.gateway, "error": "VaultFull"})
-            raise HTTPException(status_code=413, detail=VAULT_FULL) from None
+            raise HTTPException(status_code=413, detail="Session vault is full; end the session and start a new one") from None
     resp.session_id, resp.vault_size, resp.expires_in = sess.id, sess.vault.size, STORE.expires_in(sess)
-    return resp
-
-
-def _token_chat(req: ChatRequest) -> ChatResponse:
-    """One turn on a browser-held vault: open the token, run the turn, return a fresh token."""
-    if not public_demo.enabled():
-        raise HTTPException(status_code=400, detail="session_token is only used in PUBLIC_DEMO; use session_id")
-    try:
-        sess = session_token.unseal(req.session_token)
-        resp = _chat(req, sess.vault, {})
-        resp.session_token, resp.expires_in = session_token.seal(sess)
-    except session_token.NotConfigured:
-        raise HTTPException(status_code=503, detail=NO_SESSIONS) from None
-    except session_token.BadToken:
-        raise HTTPException(status_code=401, detail=BAD_TOKEN) from None
-    except VaultFull:
-        raise HTTPException(status_code=413, detail=VAULT_FULL) from None
-    resp.vault_size = sess.vault.size
     return resp
 
 

@@ -89,22 +89,6 @@ class Vault:
         self.request_tokens.clear()
         self.request_values.clear()
 
-    def export(self) -> dict:
-        """The whole mapping, raw values included: only ever leaves the process encrypted (veil.session_token)."""
-        return {
-            "by_value": [[t, v, tok] for (t, v), tok in self._by_value.items()],
-            "by_token": dict(self._by_token),
-            "next": dict(self._next),
-        }
-
-    @classmethod
-    def load(cls, state: dict, max_entries: int | None = None) -> Vault:
-        vault = cls(max_entries=max_entries)
-        vault._by_value = {(t, v): tok for t, v, tok in state["by_value"]}
-        vault._by_token = dict(state["by_token"])
-        vault._next = Counter(state["next"])
-        return vault
-
     @property
     def size(self) -> int:
         return len(self._by_token)
