@@ -23,7 +23,7 @@ if not public_demo.enabled():  # the public demo never reads a local .env
     load_dotenv()
 public_demo.scrub_env()  # no-op unless PUBLIC_DEMO (which .env itself may have set)
 
-from veil import output_guard, providers
+from veil import abuse, output_guard, providers
 from veil.detectors import detect
 from veil.doc_guard import guard_documents
 from veil.detectors import _nlp
@@ -38,8 +38,10 @@ async def lifespan(_app: FastAPI):
     yield
 
 
-app = FastAPI(title="Veil", lifespan=lifespan)
+_docs = {"docs_url": None, "redoc_url": None, "openapi_url": None} if public_demo.enabled() else {}
+app = FastAPI(title="Veil", lifespan=lifespan, **_docs)
 STATIC = Path(__file__).parent / "static"
+app.add_middleware(abuse.PublicDemoGuard, page_html=(STATIC / "index.html").read_text(encoding="utf-8"))
 REPLY_TIMEOUT_S = float(os.getenv("VEIL_REPLY_TIMEOUT", "20"))
 _REPLY_POOL = ThreadPoolExecutor(max_workers=8, thread_name_prefix="veil-reply")
 TIMEOUT_MSG = "The model took too long to respond. Nothing was lost; please try again."
@@ -164,6 +166,8 @@ def end_session(session_id: str) -> dict:
 def chat(req: ChatRequest) -> ChatResponse:
     if not req.gateway and not bypass_allowed():
         raise HTTPException(status_code=403, detail="Gateway bypass is only allowed with VEIL_DEMO=1")
+    if problem := abuse.input_problem([m.content for m in req.messages] + req.documents):
+        raise HTTPException(status_code=413, detail=problem)
     if req.session_id is None:
         return _chat(req, Vault(), {})
     sess = STORE.get(req.session_id)
