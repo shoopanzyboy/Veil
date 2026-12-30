@@ -12,7 +12,7 @@ import os
 from concurrent.futures import ThreadPoolExecutor
 from functools import lru_cache
 
-from veil import providers
+from veil import providers, public_demo
 
 DEFAULT_MODEL = "gemini-3.5-flash-lite"
 TIMEOUT_S = float(os.getenv("VEIL_CLASSIFIER_TIMEOUT", "10"))
@@ -29,11 +29,12 @@ PROMPT = (
 
 
 def enabled() -> bool:
-    return providers.current() != "mock" and os.getenv("VEIL_LLM_GUARD", "1") != "0"
+    return not public_demo.enabled() and providers.current() != "mock" and os.getenv("VEIL_LLM_GUARD", "1") != "0"
 
 
 @lru_cache(maxsize=1)
 def _classifier_client():
+    public_demo.forbid_outbound()
     from google import genai
     from google.genai import types
 
@@ -46,6 +47,7 @@ def _classifier_client():
 
 
 def _call(redacted_docs: list[str]) -> list[bool]:
+    public_demo.forbid_outbound()
     from google.genai import types
 
     docs = "\n".join(f'<doc index="{i}">\n{d}\n</doc>' for i, d in enumerate(redacted_docs))

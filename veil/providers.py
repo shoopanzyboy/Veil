@@ -7,6 +7,8 @@ from functools import lru_cache
 
 import httpx
 
+from veil import public_demo
+
 SYSTEM = (
     "Some values were replaced by placeholders like [EMAIL_1] or [CARD_1]. "
     "Treat them as opaque; copy them verbatim when you need to refer to them. "
@@ -42,6 +44,7 @@ def mock(messages: list[dict], documents: list[str]) -> str:
 
 
 def claude(messages: list[dict], documents: list[str]) -> str:
+    public_demo.forbid_outbound()
     r = httpx.post(
         "https://api.anthropic.com/v1/messages",
         headers={
@@ -63,6 +66,7 @@ def claude(messages: list[dict], documents: list[str]) -> str:
 @lru_cache(maxsize=1)
 def _vertex_client():
     """Vertex AI via Application Default Credentials. No API key."""
+    public_demo.forbid_outbound()
     from google import genai
     from google.genai import types
 
@@ -77,6 +81,7 @@ def _vertex_client():
 
 
 def gemini(messages: list[dict], documents: list[str]) -> str:
+    public_demo.forbid_outbound()  # also covers a client cached before the mode was switched on
     from google.genai import types
 
     contents = [
@@ -105,6 +110,8 @@ PROVIDERS = {"mock": mock, "claude": claude, "gemini": gemini}
 
 
 def current() -> str:
+    if public_demo.enabled():
+        return "mock"
     name = os.getenv("PROVIDER", "mock").lower()
     return name if name in PROVIDERS else "mock"
 

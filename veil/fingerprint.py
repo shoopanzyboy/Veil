@@ -11,6 +11,8 @@ import hmac
 import os
 import re
 
+from veil import public_demo
+
 
 def normalise(value: str) -> str:
     return re.sub(r"[\s-]", "", value).lower()
@@ -21,7 +23,9 @@ def fingerprint(value: str, key: str) -> str:
 
 
 def fingerprints(values: set[tuple[str, str]]) -> list[dict] | None:
-    """[{type, hmac}] for each (type, value); None when VEIL_AUDIT_KEY is not set."""
+    """[{type, hmac}] for each (type, value); None when VEIL_AUDIT_KEY is not set, or in PUBLIC_DEMO."""
+    if public_demo.enabled():
+        return None
     key = os.getenv("VEIL_AUDIT_KEY")
     if not key:
         return None

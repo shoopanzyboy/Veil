@@ -17,7 +17,11 @@ from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
-load_dotenv()
+from veil import public_demo
+
+if not public_demo.enabled():  # the public demo never reads a local .env
+    load_dotenv()
+public_demo.scrub_env()  # no-op unless PUBLIC_DEMO (which .env itself may have set)
 
 from veil import output_guard, providers
 from veil.detectors import detect
@@ -50,7 +54,7 @@ class Message(BaseModel):
 class ChatRequest(BaseModel):
     messages: list[Message]
     documents: list[str] = []
-    gateway: bool = True  # False only honoured when VEIL_DEMO=1
+    gateway: bool = True  # False only honoured with VEIL_DEMO=1 or PUBLIC_DEMO=1
     session_id: str | None = None  # optional: reuse a session vault (POST /v1/session)
 
 
@@ -93,9 +97,18 @@ def index() -> FileResponse:
     return FileResponse(STATIC / "index.html")
 
 
+def bypass_allowed() -> bool:
+    """Gateway OFF is safe in PUBLIC_DEMO: the bypass path only ever talks to the mock."""
+    return public_demo.enabled() or os.getenv("VEIL_DEMO") == "1"
+
+
 @app.get("/v1/info")
 def info() -> dict:
-    return {"provider": providers.current(), "demo_bypass": os.getenv("VEIL_DEMO") == "1"}
+    return {
+        "provider": providers.current(),
+        "demo_bypass": bypass_allowed(),
+        "public_demo": public_demo.enabled(),
+    }
 
 
 AUDIT_FIELDS = ("timestamp", "provider", "gateway", "sensitive_sent", "guard_ms", "redactions", "blocked", "reasons", "error")
@@ -149,7 +162,7 @@ def end_session(session_id: str) -> dict:
 
 @app.post("/v1/chat", response_model=ChatResponse)
 def chat(req: ChatRequest) -> ChatResponse:
-    if not req.gateway and os.getenv("VEIL_DEMO") != "1":
+    if not req.gateway and not bypass_allowed():
         raise HTTPException(status_code=403, detail="Gateway bypass is only allowed with VEIL_DEMO=1")
     if req.session_id is None:
         return _chat(req, Vault(), {})
