@@ -14,7 +14,7 @@ from typing import Literal
 
 from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException
-from fastapi.responses import HTMLResponse
+from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
 from veil import public_demo
@@ -97,11 +97,8 @@ def _render(messages: list[dict], documents: list[str]) -> str:
 
 
 @app.get("/", include_in_schema=False)
-def index() -> HTMLResponse:
-    page = (STATIC / "index.html").read_text(encoding="utf-8")
-    if public_demo.enabled():  # set by the server, so the page never depends on a second request to know
-        page = page.replace("<body>", '<body class="public">', 1)
-    return HTMLResponse(page)
+def index() -> FileResponse:
+    return FileResponse(STATIC / "index.html")
 
 
 def bypass_allowed() -> bool:
