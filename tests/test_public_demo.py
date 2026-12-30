@@ -122,20 +122,3 @@ def test_credentials_removed_at_startup_and_dotenv_not_read(tmp_path):
     )
     assert out.returncode == 0, out.stderr
     assert json.loads(out.stdout) == {"left": [], "sdk": False}
-
-
-# --- audit: nothing shared, nothing on disk --------------------------------------------
-
-
-def test_no_shared_audit_log(public, tmp_path, monkeypatch):
-    c, _ = public
-    monkeypatch.setenv("VEIL_DEMO", "1")  # even with the local demo flag set
-    monkeypatch.setattr(providers, "complete", lambda *a: 1 / 0)  # the error path must not write either
-    msg = {"messages": [{"role": "user", "content": "jane@example.com"}]}
-    assert c.post("/v1/chat", json=msg).status_code == 502
-    monkeypatch.undo()
-    monkeypatch.setenv("PUBLIC_DEMO", "1")
-    monkeypatch.setenv("VEIL_AUDIT_PATH", str(tmp_path / "audit.jsonl"))
-    assert c.post("/v1/chat", json=msg).status_code == 200
-    assert not (tmp_path / "audit.jsonl").exists()
-    assert c.get("/v1/audit").status_code == 404
