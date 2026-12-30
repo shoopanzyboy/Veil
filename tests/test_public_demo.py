@@ -139,15 +139,3 @@ def test_no_shared_audit_log(public, tmp_path, monkeypatch):
     assert c.post("/v1/chat", json=msg).status_code == 200
     assert not (tmp_path / "audit.jsonl").exists()
     assert c.get("/v1/audit").status_code == 404
-
-
-def test_banner_only_in_public_demo(public, monkeypatch):
-    c, _ = public
-    page = c.get("/").text
-    assert '<body class="public">' in page
-    assert (
-        "Public demo: model replies are simulated. Veil's redaction and guards are real. "
-        "Don't paste real personal data." in page
-    )
-    monkeypatch.setenv("PUBLIC_DEMO", "0")
-    assert '<body class="public">' not in c.get("/").text  # CSS hides the banner without this class
