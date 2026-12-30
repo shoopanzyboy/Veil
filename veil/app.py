@@ -83,6 +83,8 @@ class ChatResponse(BaseModel):
 
 def audit(entry: dict) -> None:
     """Append types and counts only. Never raw values."""
+    if public_demo.enabled():  # visitors share this server: keep no log at all; the page keeps its own
+        return
     path = Path(os.getenv("VEIL_AUDIT_PATH", "logs/audit.jsonl"))
     path.parent.mkdir(parents=True, exist_ok=True)
     entry = {"timestamp": datetime.now(timezone.utc).isoformat(), **entry}
@@ -124,6 +126,8 @@ AUDIT_FIELDS = ("timestamp", "provider", "gateway", "sensitive_sent", "guard_ms"
 @app.get("/v1/audit")
 def recent_audit(limit: int = 10) -> list[dict]:
     """Demo only: last N audit entries (types, counts, reasons; the log never holds values)."""
+    if public_demo.enabled():
+        raise HTTPException(status_code=404, detail="The public demo keeps no server-side audit log")
     if os.getenv("VEIL_DEMO") != "1":
         raise HTTPException(status_code=403, detail="Audit view is only available with VEIL_DEMO=1")
     path = Path(os.getenv("VEIL_AUDIT_PATH", "logs/audit.jsonl"))

@@ -278,6 +278,8 @@
   .status.warn { background: rgba(245,165,36,.18); border-color: rgba(245,165,36,.6); }
   .status.warn::before { content: "⚠️"; }
 
+  body:not(.public) .publiconly { display: none; }
+
   /* audit timeline */
   table.audit th { position: sticky; top: 0; background: var(--panel); text-transform: uppercase; font-size: 11px; letter-spacing: .5px; }
   table.audit td { border-bottom: none; }
@@ -360,7 +362,7 @@
       </section>
     </main>
     <section id="auditPanel" style="margin: 0 24px 24px; min-height: 0">
-      <h2>Audit log <span class="muted" style="text-transform: none; letter-spacing: 0">· last 10 requests · types, counts and reasons only, never values</span></h2>
+      <h2>Audit log <span class="muted" style="text-transform: none; letter-spacing: 0">· <span class="publiconly">only this browser tab ·</span> last 10 requests · types, counts and reasons only, never values</span></h2>
       <div id="audit" class="muted">No requests yet.</div>
     </section>
     <script>
@@ -448,6 +450,7 @@
           body: JSON.stringify(body),
         });
         const data = await r.json().catch(() => ({}));
+        if (PUBLIC) recordAudit(data, r, body.gateway);
         if (!r.ok) {
           $("status").innerHTML = `<div class="status bad">${esc(typeof data.detail === "string" ? data.detail : "Error " + r.status)}</div>`;
           $("seen").textContent = "";
@@ -622,13 +625,39 @@
           "the values are gone.</div>";
       }
 
+      // Public demo: the audit list lives in this tab only (sessionStorage). Types, counts and reasons, never values.
+      let ownAudit = [];
+      try {
+        ownAudit = JSON.parse(sessionStorage.getItem("veilAudit")) || [];
+      } catch {}
+      function recordAudit(data, r, gatewayOn) {
+        ownAudit.unshift({
+          timestamp: new Date().toISOString(),
+          provider: data.provider,
+          gateway: gatewayOn,
+          sensitive_sent: data.sensitive_sent,
+          guard_ms: data.guard_ms,
+          redactions: data.redactions,
+          blocked: data.blocked,
+          reasons: data.reasons,
+          error: r.ok ? undefined : "HTTP " + r.status,
+        });
+        ownAudit = ownAudit.slice(0, 10);
+        try {
+          sessionStorage.setItem("veilAudit", JSON.stringify(ownAudit));
+        } catch {}
+      }
+
       async function refreshAudit() {
+        if (PUBLIC) return renderAudit(ownAudit);
         const r = await fetch("/v1/audit?limit=10");
         if (!r.ok) {
           $("audit").textContent = "Audit view is only available in demo mode (VEIL_DEMO=1).";
           return;
         }
-        const rows = await r.json();
+        renderAudit(await r.json());
+      }
+      function renderAudit(rows) {
         if (!rows.length) return;
         $("audit").classList.remove("muted");
         $("audit").innerHTML =
