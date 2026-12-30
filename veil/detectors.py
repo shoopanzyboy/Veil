@@ -100,40 +100,12 @@ _NAME_PREFIX_NOISE = {
 }
 
 
-MAX_RUN = 300  # longest whitespace-free run handed to spaCy in one piece
-
-
-def _ner_chunks(text: str) -> list[tuple[int, str]]:
-    """(offset, chunk) pairs covering the text, cut only inside whitespace-free runs over MAX_RUN.
-
-    spaCy's tokenizer is quadratic on such runs: 20k emoji took over 40s, a cheap way to tie up a server.
-    Cuts prefer punctuation, so names inside minified JSON or long URLs stay whole. Ordinary text is one chunk.
-    """
-    cuts = [0]
-    for m in re.finditer(rf"\S{{{MAX_RUN + 1},}}", text):
-        pos = m.start()
-        while m.end() - pos > MAX_RUN:
-            window = text[pos : pos + MAX_RUN]
-            cut = next((i + 1 for i in range(MAX_RUN - 1, MAX_RUN // 2, -1) if not window[i].isalnum()), MAX_RUN)
-            pos += cut
-            cuts.append(pos)
-    return [(a, text[a:b]) for a, b in zip(cuts, [*cuts[1:], len(text)], strict=True)]
-
-
 def detect_names(text: str) -> list[Detection]:
     """PERSON entities from the local spaCy model, trimmed to their proper nouns.
 
     Trimming drops words the small model sweeps in ("Summarise Sarah's" -> "Sarah") and the
     possessive 's, so partial mentions can be linked to the full name in the vault.
     """
-    return [
-        Detection(d.type, offset + d.start, offset + d.end, d.value)
-        for offset, chunk in _ner_chunks(text)
-        for d in _names_in(chunk)
-    ]
-
-
-def _names_in(text: str) -> list[Detection]:
     out = []
     for e in _nlp()(text).ents:
         if e.label_ != "PERSON":
